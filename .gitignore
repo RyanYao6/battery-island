@@ -1,14 +1,18 @@
-/target
-Cargo.lock
-**/*.rs.bk
-*.log
+# 构建产物
+/build/
+/.vs/
+*.obj
+*.exp
 *.pdb
+*.ilk
 
-# 运行时生成的诊断报告
+# 运行时生成的诊断报告与日志
 battery-island-dump.txt
 battery-island-reading.txt
-README-CLI.txt
+*.log
 
+# 本地工作区数据（工具缓存、临时脚本、记忆）
+.workbuddy/
 .DS_Store
 Thumbs.db
 .idea/

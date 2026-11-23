@@ -1,0 +1,45 @@
+// 插件选项对话框。坐标单位是对话单位（DLU），字体在 FONT 行里指定。
+#include "resource.h"
+
+#include <windows.h>
+#include <commctrl.h>
+
+LANGUAGE LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED
+
+IDD_OPTIONS DIALOGEX 0, 0, 250, 186
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "电量岛 · 选项"
+FONT 9, "Microsoft YaHei UI", 400, 0, 0x86
+BEGIN
+    LTEXT           "轮询间隔（秒）", -1, 10, 14, 58, 9
+    EDITTEXT        IDC_INTERVAL, 70, 12, 36, 13, ES_AUTOHSCROLL | ES_NUMBER
+    CONTROL         "", IDC_SPIN, "msctls_updown32", UDS_ALIGNRIGHT | UDS_ARROWKEYS | UDS_SETBUDDYINT | WS_TABSTOP, 92, 12, 11, 13
+    LTEXT           "最小 5 秒，默认 30 秒", -1, 112, 14, 90, 9
+    CONTROL         "演示模式（不读硬件，用示例数据预览样式）", IDC_DEMO, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 10, 32, 220, 10
+    LTEXT           "额外设备（迈从 / 狼蛛会自动识别，这里只加其它型号）", -1, 10, 50, 230, 9
+    LISTBOX         IDC_DEVICES, 10, 62, 230, 54, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_VSCROLL | WS_BORDER | WS_TABSTOP
+    PUSHBUTTON      "添加…", IDC_ADD, 10, 122, 42, 13
+    PUSHBUTTON      "编辑…", IDC_EDIT, 56, 122, 42, 13
+    PUSHBUTTON      "删除", IDC_DEL, 102, 122, 42, 13
+    PUSHBUTTON      "立即刷新", IDC_REFRESH, 198, 122, 42, 13
+    LTEXT           "", IDC_STATUS, 10, 142, 230, 18
+    DEFPUSHBUTTON   "确定", IDOK, 138, 166, 46, 13
+    PUSHBUTTON      "取消", IDCANCEL, 194, 166, 46, 13
+END
+
+IDD_DEVICE DIALOGEX 0, 0, 248, 110
+STYLE DS_SETFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "添加设备"
+FONT 9, "Microsoft YaHei UI", 400, 0, 0x86
+BEGIN
+    LTEXT           "VID（十六进制）", -1, 10, 14, 96, 9
+    EDITTEXT        IDC_VID, 110, 12, 56, 13, ES_AUTOHSCROLL | ES_UPPERCASE
+    LTEXT           "PID（0 = 该 VID 下全部）", -1, 10, 32, 96, 9
+    EDITTEXT        IDC_PID, 110, 30, 56, 13, ES_AUTOHSCROLL | ES_UPPERCASE
+    LTEXT           "Usage Page（留空不限制）", -1, 10, 50, 96, 9
+    EDITTEXT        IDC_PAGE, 110, 48, 56, 13, ES_AUTOHSCROLL | ES_UPPERCASE
+    LTEXT           "显示名称", -1, 10, 68, 96, 9
+    EDITTEXT        IDC_NAME, 110, 66, 128, 13, ES_AUTOHSCROLL
+    DEFPUSHBUTTON   "确定", IDOK, 138, 90, 46, 13
+    PUSHBUTTON      "取消", IDCANCEL, 190, 90, 46, 13
+END
