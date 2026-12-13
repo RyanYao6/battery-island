@@ -45,18 +45,18 @@ rc /nologo /c 65001 /fo build\%ARCH%\plugin.res /i src src\plugin.rc
 if errorlevel 1 exit /b 1
 
 echo [%ARCH%] plugin ...
-cl /nologo /LD /O2 /MT /EHsc /utf-8 /std:c++17 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN ^
+cl /nologo /LD /O2 /GL /Gy /MT /EHsc /W4 /utf-8 /std:c++17 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN ^
    /Fo:build\%ARCH%\plugin\ /Fd:build\%ARCH%\plugin\ ^
    src\plugin.cpp src\hid.cpp src\settings.cpp src\options.cpp src\icon.cpp ^
    build\%ARCH%\plugin.res ^
-   /Fe:build\%ARCH%\BatteryIsland.dll /link setupapi.lib hid.lib user32.lib gdi32.lib
+   /Fe:build\%ARCH%\BatteryIsland.dll /link /LTCG /OPT:REF /OPT:ICF setupapi.lib hid.lib cfgmgr32.lib powrprof.lib shell32.lib user32.lib gdi32.lib
 if errorlevel 1 exit /b 1
 
 echo [%ARCH%] diagnostic tool ...
-cl /nologo /O2 /MT /EHsc /utf-8 /std:c++17 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN ^
+cl /nologo /O2 /GL /Gy /MT /EHsc /W4 /utf-8 /std:c++17 /DUNICODE /D_UNICODE /DWIN32_LEAN_AND_MEAN ^
    /Fo:build\%ARCH%\cli\ /Fd:build\%ARCH%\cli\ ^
    src\diag.cpp src\hid.cpp src\settings.cpp ^
-   /Fe:build\%ARCH%\battery-island-cli.exe /link setupapi.lib hid.lib user32.lib
+   /Fe:build\%ARCH%\battery-island-cli.exe /link /LTCG /OPT:REF /OPT:ICF setupapi.lib hid.lib user32.lib
 if errorlevel 1 exit /b 1
 exit /b 0
 

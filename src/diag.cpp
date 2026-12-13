@@ -51,7 +51,10 @@ std::wstring Probe(const Settings& cfg) {
         out += L"\n接口 " + candidate.Label() + L"\n";
         hid::Reading reading;
         std::wstring error;
-        if (hid::ReadBattery(candidate, reading, error)) {
+        hid::ReadOptions opts;
+        opts.fast_path = false;
+        opts.collect_diag = true;
+        if (hid::ReadBattery(candidate, reading, error, opts) == hid::ReadStatus::Ok) {
             done.insert(group);
             out += Format(
                 L"  读取成功：电量 %d%%  充电原始值 %d\n"

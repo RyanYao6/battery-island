@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <mutex>
 
 #include "util.h"
 
@@ -11,6 +12,7 @@ namespace {
 
 constexpr wchar_t kFileName[] = L"BatteryIsland.ini";
 
+std::mutex g_dir_mutex;
 std::wstring g_dir;
 
 std::wstring ExeDir() {
@@ -92,9 +94,13 @@ bool DecodeDevice(const std::wstring& text, hid::ExtraDevice& out) {
 
 }  // namespace
 
-void SetConfigDir(const std::wstring& dir) { g_dir = dir; }
+void SetConfigDir(const std::wstring& dir) {
+    std::lock_guard<std::mutex> lock(g_dir_mutex);
+    g_dir = dir;
+}
 
 std::wstring ConfigDir() {
+    std::lock_guard<std::mutex> lock(g_dir_mutex);
     if (!g_dir.empty()) return g_dir;
     return ExeDir();
 }

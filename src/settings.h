@@ -14,6 +14,11 @@ struct Settings {
     bool demo = false;
     std::vector<hid::ExtraDevice> extra;
 
+    bool operator==(const Settings& o) const {
+        return refresh_secs == o.refresh_secs && demo == o.demo && extra == o.extra;
+    }
+    bool operator!=(const Settings& o) const { return !(*this == o); }
+
     /// 从插件配置目录读；文件不存在时按默认值并写出一份。
     static Settings Load();
     /// 从指定文件读（命令行工具用，不写文件）。

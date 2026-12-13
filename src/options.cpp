@@ -21,6 +21,7 @@ constexpr UINT_PTR kStatusTimer = 1;
 
 struct OptionsCtx {
     Settings settings;
+    std::wstring last_status;
 };
 
 struct DeviceCtx {
@@ -95,7 +96,11 @@ void UpdateButtons(HWND dlg) {
 }
 
 void UpdateStatus(HWND dlg) {
-    SetDlgItemTextW(dlg, IDC_STATUS, StatusLine().c_str());
+    auto* ctx = options_ctx(dlg);
+    const std::wstring text = StatusLine();
+    if (ctx && ctx->last_status == text) return;
+    if (ctx) ctx->last_status = text;
+    SetDlgItemTextW(dlg, IDC_STATUS, text.c_str());
 }
 
 /// 设备编辑对话框。返回 true 表示用户点了「确定」。

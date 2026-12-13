@@ -30,6 +30,12 @@ struct ExtraDevice {
     bool has_usage_page = false;
     uint16_t usage_page = 0;
     std::wstring name;
+
+    bool operator==(const ExtraDevice& o) const {
+        return vid == o.vid && pid == o.pid && has_usage_page == o.has_usage_page &&
+               (!has_usage_page || usage_page == o.usage_page) && name == o.name;
+    }
+    bool operator!=(const ExtraDevice& o) const { return !(*this == o); }
 };
 
 enum class Protocol {
@@ -68,10 +74,28 @@ struct Reading {
     std::wstring label;  // 接口 + 原始帧
 };
 
+/// 读取结果分类：让调用方精确区分「设备休眠」「接收器已拔出」「被厂商驱动占用」。
+enum class ReadStatus {
+    Ok,
+    NoResponse,    // 接口可打开但未返回有效电量（大概率休眠或关机）
+    DeviceGone,    // 设备路径失效 / 已拔出（需要失效端点缓存）
+    AccessDenied,  // 被系统或厂商驱动独占
+    IoError,       // 其它 I/O 错误或被外部取消
+};
+
+/// 单次读取的调度控制参数。
+struct ReadOptions {
+    bool fast_path = false;        // 已知可用路径：只试缓存组合且减少重试，避免休眠风暴
+    bool collect_diag = false;     // 是否构造原始帧 Hex 与详细错误文本（平时关闭省分配）
+    void* io_event = nullptr;      // 可复用手动重置 Event（HANDLE），nullptr 时临时创建
+    void* cancel_event = nullptr;  // 可选中断 Event（HANDLE），触发时立即中止等待
+};
+
 std::vector<Candidate> FindCandidates(const std::vector<ExtraDevice>& extra);
 
-/// 打开接口并读一次电量。失败时 `err` 里是给日志看的原因。
-bool ReadBattery(const Candidate& c, Reading& out, std::wstring& err);
+/// 打开接口并读一次电量。仅在 `opts.collect_diag` 为 true 时填充详细 `err` / `out.raw`。
+ReadStatus ReadBattery(const Candidate& c, Reading& out, std::wstring& err,
+                       const ReadOptions& opts = {});
 
 /// 诊断：列出候选接口并打印原始报告（给命令行工具用）。
 std::wstring Dump(const std::vector<ExtraDevice>& extra);

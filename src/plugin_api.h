@@ -7,6 +7,11 @@
 // 参考：https://github.com/zhongyang219/TrafficMonitor/blob/master/include/PluginInterface.h
 #pragma once
 
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4100)  // 接口基类的默认空实现无需引用全部形参
+#endif
+
 class IPluginItem;
 class IPluginDrawer;
 class ITrafficMonitor;
@@ -117,3 +122,7 @@ public:
     virtual int IsCommandChecked(int command_index) { return 0; }
     virtual void OnInitialize(ITrafficMonitor* pApp) {}
 };
+
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
