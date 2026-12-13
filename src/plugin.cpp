@@ -299,7 +299,7 @@ public:
         if (started_) return;
         started_ = true;
         g_last_ui_access_tick.store(GetTickCount64(), std::memory_order_relaxed);
-        thread_ = std::thread([this] { Run(); });
+        std::thread([this] { Run(); }).detach();
     }
 
     /// 换设置并立刻按新参数重扫。仅在 extra 变更时失效 HID 路径缓存。
@@ -1024,11 +1024,14 @@ private:
     HPOWERNOTIFY suspend_notify_ = nullptr;
     HPOWERNOTIFY display_notify_ = nullptr;
     HPOWERNOTIFY presence_notify_ = nullptr;
-
-    std::thread thread_;
 };
 
-Poller g_poller;
+/// 进程级常驻单例：DLL 已被 PinModule() 钉在宿主进程内，不参与 ExitProcess 静态析构，
+/// 彻底避免退出时未 join 的 std::thread 触发 0xC0000409 (std::terminate) 或 Loader Lock 死锁。
+Poller& GlobalPoller() {
+    static Poller* instance = new Poller();
+    return *instance;
+}
 std::once_flag g_start_once;
 Settings g_settings;
 std::mutex g_settings_mutex;
@@ -1047,7 +1050,7 @@ inline void MarkUiActive() {
     }
     if (g_ui_paused.load(std::memory_order_relaxed)) {
         if (g_ui_paused.exchange(false, std::memory_order_acq_rel)) {
-            g_poller.WakeFromUiPause();
+            GlobalPoller().WakeFromUiPause();
         }
     }
 }
@@ -1056,11 +1059,11 @@ inline void MarkUiActive() {
 
 // 名字给「显示设置」列表看，说明这一项的含义；任务栏里的短标签用 kItemLabel。
 const wchar_t* const kItemName[kItemCount] = {L"鼠标电量", L"键盘电量", L"耳机电量",
-                                              L"外设最低电量"};
+                                              L"外设电量"};
 // 这些 ID 会写进 TrafficMonitor 的 config.ini，改了等于丢掉用户已有的显示项配置。
 const wchar_t* const kItemId[kItemCount] = {L"battery_island_mouse", L"battery_island_keyboard",
                                             L"battery_island_headset", L"battery_island_all"};
-const wchar_t* const kItemLabel[kItemCount] = {L"鼠标", L"键盘", L"耳机", L"外设电量"};
+const wchar_t* const kItemLabel[kItemCount] = {L"鼠标", L"键盘", L"耳机", L"外设"};
 
 /// 数值列的宽度按样本文本量，取最长形态，实际数值不会超出。
 const wchar_t* SampleText() {
@@ -1077,33 +1080,25 @@ std::wstring ValueText(int value, bool hide_percent, bool space) {
     return Format(L"%d%s%s", value, separator, unit);
 }
 
-std::wstring StatusText(const DeviceState& d) {
-    if (!d.connected) return d.battery >= 0 ? L"上次读数" : L"未连接";
-    return d.charging ? L"充电中" : L"已连接";
+/// 仅在非默认状态（充电中 / 休眠缓存）时返回简短标签；正常在线不加多余文字。
+std::wstring StatusTag(const DeviceState& d) {
+    if (!d.connected) return d.battery >= 0 ? L"休眠" : L"";
+    return d.charging ? L"充电中" : L"";
 }
 
 std::wstring TooltipText(const Snapshot& snap, bool hide_percent, bool space) {
-    std::vector<const DeviceState*> valid;
-    size_t online_count = 0;
+    std::wstring text;
+    size_t count = 0;
     for (const auto& d : snap.devices) {
-        if (d.connected || d.battery >= 0) {
-            valid.push_back(&d);
-            if (d.connected) ++online_count;
-        }
+        if (!d.connected && d.battery < 0) continue;
+        if (count >= 5) break;
+        if (!text.empty()) text += L"\r\n";
+        text += d.name + L"  " + ValueText(d.battery, hide_percent, space);
+        const std::wstring tag = StatusTag(d);
+        if (!tag.empty()) text += L" " + tag;
+        ++count;
     }
-    if (valid.empty()) return L"电量岛：未发现可读数的 2.4G 外设";
-
-    std::wstring text =
-        online_count > 0 ? Format(L"电量岛 · %zu 台在线", online_count) : L"电量岛 · 休眠缓存";
-    for (size_t i = 0; i < valid.size() && i < 5; ++i) {
-        const DeviceState& d = *valid[i];
-        text += L"\r\n" + d.name + L" " + ValueText(d.battery, hide_percent, space) + L"（" +
-                StatusText(d) + L"）";
-    }
-    if (snap.has_updated) {
-        text += Format(L"\r\n更新 %02d:%02d:%02d", snap.updated.wHour, snap.updated.wMinute,
-                       snap.updated.wSecond);
-    }
+    if (text.empty()) return L"外设电量：--";
     return text;
 }
 
@@ -1148,17 +1143,17 @@ void InitTexts() {
     static std::once_flag once;
     std::call_once(once, [] {
         for (int i = 0; i < kItemCount; ++i) g_value[i].Set(L"--");
-        g_tooltip.Set(L"电量岛：正在读取外设电量…");
+        g_tooltip.Set(L"外设电量：读取中…");
     });
 }
 
 void StartPolling() {
     std::call_once(g_start_once, [] {
         const Settings settings = CurrentSettings();
-        g_poller.InitSettings(settings);
+        GlobalPoller().InitSettings(settings);
         Log(Format(L"启动轮询：间隔 %u 秒，demo=%d，额外设备 %zu 个", settings.refresh_secs,
                    settings.demo ? 1 : 0, settings.extra.size()));
-        g_poller.Start();
+        GlobalPoller().Start();
     });
 }
 
@@ -1212,14 +1207,14 @@ public:
             if (QueryLastInput(tick, idle) &&
                 tick != g_sleep_input_dwtime.load(std::memory_order_relaxed)) {
                 if (g_any_sleeping.exchange(false, std::memory_order_acq_rel)) {
-                    g_poller.NotifyUserInput();
+                    GlobalPoller().NotifyUserInput();
                 }
             }
         }
 
         if (!g_need_publish.exchange(false, std::memory_order_acq_rel)) return;
         Snapshot snap;
-        if (g_poller.Get(snap)) Publish(snap);
+        if (GlobalPoller().Get(snap)) Publish(snap);
     }
 
     const wchar_t* GetInfo(PluginInfoIndex index) override {
@@ -1227,8 +1222,7 @@ public:
             case TMI_NAME:
                 return L"电量岛";
             case TMI_DESCRIPTION:
-                return L"在任务栏显示 2.4G 无线鼠标 / 键盘 / 耳机的剩余电量"
-                       L"（迈从 L7 Pro、狼蛛 F98 Pro 等）";
+                return L"在任务栏显示 2.4G 无线外设剩余电量";
             case TMI_AUTHOR:
                 return L"RyanYao6";
             case TMI_COPYRIGHT:
@@ -1266,7 +1260,7 @@ public:
                        settings.refresh_secs, settings.demo ? 1 : 0, settings.extra.size()));
             // 优先直接用磁盘设置启动；若旧版宿主先前已调过 DataRequired 启动了线程，则同步新设置。
             StartPolling();
-            g_poller.SetSettings(settings);
+            GlobalPoller().SetSettings(settings);
         } else if (index == EI_TASKBAR_WND_NOT_SHOW_PERCENT) {
             g_hide_percent.store(data && data[0] == L'1', std::memory_order_relaxed);
             g_need_publish.store(true, std::memory_order_release);
@@ -1301,9 +1295,9 @@ public:
     const wchar_t* GetCommandName(int index) override {
         switch (index) {
             case 0:
-                return L"立即刷新电量";
+                return L"立即刷新";
             case 1:
-                return L"打开日志";
+                return L"查看日志";
             default:
                 return nullptr;
         }
@@ -1315,7 +1309,7 @@ public:
         switch (index) {
             case 0:
                 StartPolling();
-                g_poller.Refresh();
+                GlobalPoller().Refresh();
                 Log(L"手动刷新");
                 break;
             case 1:
@@ -1372,22 +1366,23 @@ HMODULE PluginModule() { return g_module; }
 std::wstring StatusLine() {
     MarkUiActive();
     Snapshot snap;
-    if (!g_poller.Get(snap)) return L"正在读取设备…";
+    if (!GlobalPoller().Get(snap)) return L"正在读取…";
 
     std::wstring text;
     for (const auto& d : snap.devices) {
         if (!d.connected && d.battery < 0) continue;
-        if (!text.empty()) text += L"、";
-        text += d.name + L" " + Format(L"%d%%", (std::max)(d.battery, 0)) + L"（" + StatusText(d) +
-                L"）";
+        if (!text.empty()) text += L" · ";
+        text += d.name + L" " + Format(L"%d%%", (std::max)(d.battery, 0));
+        const std::wstring tag = StatusTag(d);
+        if (!tag.empty()) text += L" " + tag;
     }
-    if (text.empty()) return L"未发现设备：确认接收器插好，或点「立即刷新」重试";
-    return L"当前：" + text;
+    if (text.empty()) return L"未检测到在线外设";
+    return text;
 }
 
 void RequestRefresh() {
     StartPolling();
-    g_poller.Refresh();
+    GlobalPoller().Refresh();
 }
 
 void ApplySettings(const Settings& settings) {
@@ -1399,7 +1394,7 @@ void ApplySettings(const Settings& settings) {
     Log(Format(L"保存设置：间隔 %u 秒，demo=%d，额外设备 %zu 个", settings.refresh_secs,
                settings.demo ? 1 : 0, settings.extra.size()));
     StartPolling();
-    g_poller.SetSettings(settings);
+    GlobalPoller().SetSettings(settings);
     g_need_publish.store(true, std::memory_order_release);
 }
 

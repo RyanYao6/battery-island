@@ -38,15 +38,14 @@ DeviceCtx* device_ctx(HWND dlg) {
 }
 
 std::wstring DeviceLabel(const hid::ExtraDevice& device) {
-    wchar_t buffer[300];
+    wchar_t id_buf[64];
     if (device.has_usage_page) {
-        swprintf_s(buffer, L"%04X:%04X   page 0x%04X   %s", device.vid, device.pid,
-                   device.usage_page, device.name.c_str());
+        swprintf_s(id_buf, L"%04X:%04X  0x%04X", device.vid, device.pid, device.usage_page);
     } else {
-        swprintf_s(buffer, L"%04X:%04X   page 任意    %s", device.vid, device.pid,
-                   device.name.c_str());
+        swprintf_s(id_buf, L"%04X:%04X", device.vid, device.pid);
     }
-    return buffer;
+    if (device.name.empty()) return id_buf;
+    return device.name + L"  (" + id_buf + L")";
 }
 
 /// 十六进制解析，允许带 0x 前缀，非法或超出 16 位返回 false。
@@ -119,6 +118,21 @@ bool EditDevice(HWND parent, hid::ExtraDevice& inout, bool adding) {
                                                        SetWindowLongPtrW(
                                                            dlg, GWLP_USERDATA,
                                                            reinterpret_cast<LONG_PTR>(ctx));
+                                                       SendDlgItemMessageW(
+                                                           dlg, IDC_VID, EM_SETCUEBANNER, TRUE,
+                                                           reinterpret_cast<LPARAM>(
+                                                               L"十六进制，如 5253"));
+                                                       SendDlgItemMessageW(
+                                                           dlg, IDC_PID, EM_SETCUEBANNER, TRUE,
+                                                           reinterpret_cast<LPARAM>(
+                                                               L"十六进制，0 表示全部"));
+                                                       SendDlgItemMessageW(
+                                                           dlg, IDC_PAGE, EM_SETCUEBANNER, TRUE,
+                                                           reinterpret_cast<LPARAM>(
+                                                               L"选填，留空不限制"));
+                                                       SendDlgItemMessageW(
+                                                           dlg, IDC_NAME, EM_SETCUEBANNER, TRUE,
+                                                           reinterpret_cast<LPARAM>(L"选填"));
                                                        if (!ctx->adding) {
                                                            SetWindowTextW(dlg, L"编辑设备");
                                                            wchar_t buffer[16];
@@ -135,8 +149,8 @@ bool EditDevice(HWND parent, hid::ExtraDevice& inout, bool adding) {
                                                            }
                                                            SetDlgItemTextW(dlg, IDC_NAME,
                                                                            ctx->device.name.c_str());
-                                                           SetFocus(GetDlgItem(dlg, IDC_VID));
                                                        }
+                                                       SetFocus(GetDlgItem(dlg, IDC_VID));
                                                        return FALSE;
                                                    }
                                                    case WM_COMMAND: {
@@ -159,16 +173,14 @@ bool EditDevice(HWND parent, hid::ExtraDevice& inout, bool adding) {
 
                                                        unsigned vid = 0;
                                                        if (!ParseHex(vid_text, vid) || vid == 0) {
-                                                           MessageBoxW(dlg,
-                                                                       L"VID 需要填十六进制，例如 5253。",
+                                                           MessageBoxW(dlg, L"请输入有效的十六进制 VID。",
                                                                        L"电量岛", MB_ICONWARNING);
                                                            SetFocus(GetDlgItem(dlg, IDC_VID));
                                                            return TRUE;
                                                        }
                                                        unsigned pid = 0;
                                                        if (!ParseHex(pid_text, pid)) {
-                                                           MessageBoxW(dlg,
-                                                                       L"PID 需要填十六进制；0 表示该 VID 下所有设备都尝试。",
+                                                           MessageBoxW(dlg, L"请输入有效的十六进制 PID（0 表示全部）。",
                                                                        L"电量岛", MB_ICONWARNING);
                                                            SetFocus(GetDlgItem(dlg, IDC_PID));
                                                            return TRUE;
@@ -178,8 +190,7 @@ bool EditDevice(HWND parent, hid::ExtraDevice& inout, bool adding) {
                                                            page_text[0] != L'\0' &&
                                                            !(page_text[0] == L'0' && page_text[1] == L'\0');
                                                        if (has_page && !ParseHex(page_text, page)) {
-                                                           MessageBoxW(dlg,
-                                                                       L"Usage Page 需要填十六进制，或留空表示不限制。",
+                                                           MessageBoxW(dlg, L"请输入有效的十六进制 Usage Page，或留空。",
                                                                        L"电量岛", MB_ICONWARNING);
                                                            SetFocus(GetDlgItem(dlg, IDC_PAGE));
                                                            return TRUE;
@@ -299,7 +310,11 @@ INT_PTR CALLBACK OptionsProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam) {
                     return TRUE;
 
                 case IDC_DEVICES:
-                    if (HIWORD(wparam) == LBN_SELCHANGE) UpdateButtons(dlg);
+                    if (HIWORD(wparam) == LBN_SELCHANGE) {
+                        UpdateButtons(dlg);
+                    } else if (HIWORD(wparam) == LBN_DBLCLK) {
+                        SendMessageW(dlg, WM_COMMAND, MAKEWPARAM(IDC_EDIT, BN_CLICKED), 0);
+                    }
                     return TRUE;
 
                 default:
